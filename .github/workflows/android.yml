@@ -11,7 +11,6 @@ permissions:
 
 jobs:
   build:
-    name: Build YUKI Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -34,26 +33,30 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Extract YUKI ZIP
+        run: |
+          mkdir -p extracted
+          unzip -o yuki-android-voice.zip -d extracted
+
+          echo "ZIP extracted successfully"
+          find extracted -maxdepth 4 -type f | head -100
+
       - name: Find Android Project
         run: |
-          PROJECT_FILE=$(find . -type f \
+          PROJECT_FILE=$(find extracted -type f \
             \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
-            -not -path "*/.git/*" \
-            -not -path "*/.gradle/*" | head -n 1)
+            | head -n 1)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: Gradle settings file not found!"
-            find . -maxdepth 4 -type f
+            echo "ERROR: Gradle project not found in ZIP"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          PROJECT_DIR="${PROJECT_DIR#./}"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Android project found at: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -64,23 +67,10 @@ jobs:
         run: |
           gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
 
-      - name: Find APK
-        run: |
-          APK=$(find "$PROJECT_DIR" -type f \
-            -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
-
-          if [ -z "$APK" ]; then
-            echo "ERROR: APK not generated!"
-            exit 1
-          fi
-
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
-          echo "APK generated: $APK"
-
       - name: Upload YUKI APK
         uses: actions/upload-artifact@v4
         with:
           name: YUKI-AI-APK
-          path: ${{ env.APK_PATH }}
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
